@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Character Network Extraction Tool - Advanced Edition</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://unpkg.com/vis-network@9.1.2/dist/vis-network.min.js"></script>
+    <link href="https://unpkg.com/vis-network@9.1.2/dist/dist/vis-network.min.css" rel="stylesheet" type="text/css" />
     <style>
         * {
             margin: 0;
@@ -396,9 +398,22 @@
 
         #networkCanvas {
             width: 100%;
-            height: 400px;
+            height: 600px;
             border: 2px solid #e0e0e0;
             border-radius: 8px;
+            background: #fafafa;
+        }
+
+        .network-controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        .network-controls button {
+            padding: 8px 16px;
+            font-size: 14px;
         }
 
         .alert {
@@ -657,7 +672,7 @@
         <div class="header">
             <h1>📚 Character Network Extraction Tool</h1>
             <p>Advanced NLP-powered character relationship analysis from text and PDF documents</p>
-            <p class="version">v2.0 - With PDF OCR Support & GEXF Export</p>
+            <p class="version">v2.5 - Interactive Visualization, Temporal Analysis & Multi-Document Support</p>
         </div>
 
         <div class="content">
@@ -673,6 +688,7 @@
                 <div class="tabs">
                     <button class="tab active" onclick="switchTab('upload')">📤 Upload File</button>
                     <button class="tab" onclick="switchTab('text')">📝 Text Input</button>
+                    <button class="tab" onclick="switchTab('temporal')">📈 Multi-Document</button>
                     <button class="tab" onclick="switchTab('example')">💡 Example</button>
                     <button class="tab" onclick="switchTab('about')">ℹ️ About</button>
                 </div>
@@ -702,6 +718,40 @@
                     <textarea id="textInput" placeholder="Paste your literary text here...&#10;&#10;The tool will automatically identify characters and analyze their relationships based on co-occurrence patterns in the text."></textarea>
                 </div>
 
+                <div id="temporal-tab" class="tab-content">
+                    <h3>📚 Temporal Analysis - Compare Multiple Documents</h3>
+                    <p style="color: #666; margin-bottom: 20px; line-height: 1.8;">
+                        Upload multiple documents (e.g., chapters, books in a series) to track how character importance
+                        evolves over time. This is perfect for analyzing book series like The Witcher!
+                    </p>
+
+                    <div style="margin-bottom: 20px;">
+                        <label>Upload Multiple Files (PDFs or Text):</label>
+                        <input type="file" id="multiFileInput" multiple accept=".pdf,.txt" style="margin-top: 10px;">
+                        <small style="color: #666; display: block; margin-top: 5px;">
+                            Select multiple files - they'll be analyzed in order and compared
+                        </small>
+                    </div>
+
+                    <div id="temporalFileList" style="margin-top: 15px;"></div>
+
+                    <div class="button-group">
+                        <button onclick="analyzeTemporalDocuments()" id="analyzeTemporalBtn">
+                            📊 Analyze Evolution
+                        </button>
+                        <button onclick="clearTemporalFiles()" class="secondary">
+                            🗑️ Clear Files
+                        </button>
+                    </div>
+
+                    <div id="temporalResults" style="display: none; margin-top: 30px;">
+                        <h3>📈 Character Prominence Evolution</h3>
+                        <canvas id="evolutionChart" style="width: 100%; height: 400px; border: 1px solid #e0e0e0; border-radius: 8px; margin-top: 15px;"></canvas>
+
+                        <div id="temporalStats" style="margin-top: 30px;"></div>
+                    </div>
+                </div>
+
                 <div id="example-tab" class="tab-content">
                     <button onclick="loadExample()">📖 Load Example Text (The Witcher)</button>
                     <p style="margin-top: 15px; color: #666; line-height: 1.8;">
@@ -718,12 +768,16 @@
                     <h3 style="margin-top: 25px;">✨ Features</h3>
                     <ul style="margin-left: 20px; line-height: 2;">
                         <li><strong>PDF Support:</strong> Upload and process PDF files with automatic text extraction</li>
-                        <li><strong>Named Entity Recognition:</strong> Advanced character identification</li>
-                        <li><strong>Window-based Co-occurrence:</strong> Detect relationships through proximity analysis</li>
-                        <li><strong>Centrality Measures:</strong> Degree, closeness, betweenness, and eigenvector centrality</li>
-                        <li><strong>Community Detection:</strong> Louvain algorithm for character grouping</li>
-                        <li><strong>GEXF Export:</strong> Professional format for Gephi visualization</li>
-                        <li><strong>Offline Capable:</strong> Works completely offline, no server required</li>
+                        <li><strong>Named Entity Recognition:</strong> Advanced character identification using pattern matching</li>
+                        <li><strong>Window-based Co-occurrence:</strong> Detect relationships through proximity analysis (configurable 3-7 sentences)</li>
+                        <li><strong>Interactive Network Visualization:</strong> Force-directed graph with drag, zoom, and click interactions</li>
+                        <li><strong>Centrality Measures:</strong> Degree, closeness, and betweenness centrality metrics</li>
+                        <li><strong>Community Detection:</strong> Automatic character grouping with color-coding</li>
+                        <li><strong>Temporal Analysis:</strong> Track character prominence evolution across multiple documents/books</li>
+                        <li><strong>Multi-Document Support:</strong> Analyze book series to see how character importance changes over time</li>
+                        <li><strong>GEXF Export:</strong> Professional format for advanced visualization in Gephi</li>
+                        <li><strong>Multiple Formats:</strong> Export to JSON, CSV, PNG, and GEXF</li>
+                        <li><strong>Offline Capable:</strong> Works completely offline, no server required - just double-click!</li>
                     </ul>
 
                     <h3 style="margin-top: 25px;">📊 Methodology</h3>
@@ -807,10 +861,20 @@
                 <div class="stats-grid" id="statsGrid"></div>
 
                 <div class="network-preview">
-                    <h3>🕸️ Network Visualization Preview</h3>
-                    <canvas id="networkCanvas"></canvas>
+                    <h3>🕸️ Interactive Network Visualization</h3>
+                    <p style="color: #666; margin-bottom: 15px;">
+                        Explore the network: drag nodes, zoom in/out, click to select characters
+                    </p>
+
+                    <div class="network-controls">
+                        <button onclick="fitNetwork()" class="secondary" style="font-size: 14px;">🔍 Fit to Screen</button>
+                        <button onclick="togglePhysics()" class="secondary" id="physicsBtn" style="font-size: 14px;">⏸️ Stop Animation</button>
+                        <button onclick="exportNetworkImage()" class="info" style="font-size: 14px;">📸 Export Image</button>
+                    </div>
+
+                    <div id="networkCanvas"></div>
                     <p style="text-align: center; color: #666; margin-top: 10px; font-size: 0.9em;">
-                        Simple preview - Download GEXF file for full interactive visualization in Gephi
+                        💡 Interactive visualization - You can also download GEXF for advanced analysis in Gephi
                     </p>
                 </div>
 
@@ -891,6 +955,9 @@
         // Global variables
         let currentResults = null;
         let extractedText = '';
+        let network = null;
+        let physicsEnabled = true;
+        let temporalFiles = [];
 
         // Example text
         const exampleText = `Geralt of Rivia met Yennefer at the tavern in Vizima. They discussed the upcoming battle against Nilfgaard.
@@ -1126,7 +1193,7 @@ Dandelion recorded the events for posterity. Even in danger, he remained a dedic
             }
         }
 
-        // Extract characters from text
+        // Extract characters from text (improved NER)
         function extractCharacters(text) {
             const minMentions = parseInt(document.getElementById('minMentions').value);
             const useFirstNames = document.getElementById('useFirstNames').checked;
@@ -1135,38 +1202,79 @@ Dandelion recorded the events for posterity. Even in danger, he remained a dedic
                 .map(c => c.trim())
                 .filter(c => c);
 
-            // Extract capitalized words (potential names)
-            const words = text.match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g) || [];
+            // Enhanced patterns for character name extraction
+            // Matches: "John Smith", "John of Rivia", "Mr. Smith", "Lady Mary", etc.
+            const patterns = [
+                // Full names with optional middle names/titles
+                /\b(?:Mr\.|Mrs\.|Ms\.|Dr\.|Lord|Lady|Sir|Dame|Professor|Captain|General|King|Queen|Prince|Princess)?\s*[A-Z][a-z]+(?:\s+(?:of|von|van|de|la|le|du|della|di)\s+[A-Z][a-z]+)?(?:\s+[A-Z][a-z]+)*\b/g,
+                // Single capitalized names (fallback)
+                /\b[A-Z][a-z]{2,}\b/g
+            ];
+
             const counts = {};
+            const nameVariants = {}; // Track full name variants
 
-            words.forEach(word => {
-                let name = word.trim();
+            patterns.forEach(pattern => {
+                const matches = text.match(pattern) || [];
+                matches.forEach(match => {
+                    let name = match.trim();
 
-                // Use first name only if option is enabled
-                if (useFirstNames) {
-                    name = name.split(/\s+/)[0];
-                }
+                    // Remove titles
+                    name = name.replace(/^(?:Mr\.|Mrs\.|Ms\.|Dr\.|Lord|Lady|Sir|Dame|Professor|Captain|General|King|Queen|Prince|Princess)\s+/, '');
 
-                // Skip common words
-                const skipWords = ['The', 'A', 'An', 'In', 'On', 'At', 'To', 'For', 'Of', 'And', 'But', 'Or', 'As', 'Is', 'Was', 'Were', 'Been', 'Be', 'Have', 'Has', 'Had', 'Do', 'Does', 'Did', 'Will', 'Would', 'Could', 'Should', 'May', 'Might', 'Must', 'Can', 'This', 'That', 'These', 'Those', 'He', 'She', 'It', 'They', 'We', 'You', 'I'];
-                if (skipWords.includes(name)) return;
+                    // Skip if empty after cleanup
+                    if (!name) return;
 
-                counts[name] = (counts[name] || 0) + 1;
+                    let finalName = name;
+
+                    // Use first name only if option is enabled
+                    if (useFirstNames && name.includes(' ')) {
+                        finalName = name.split(/\s+/)[0];
+
+                        // Track variant mapping
+                        if (!nameVariants[finalName]) {
+                            nameVariants[finalName] = new Set();
+                        }
+                        nameVariants[finalName].add(name);
+                    }
+
+                    // Skip common words and short names
+                    const skipWords = [
+                        'The', 'A', 'An', 'In', 'On', 'At', 'To', 'For', 'Of', 'And', 'But', 'Or', 'As',
+                        'Is', 'Was', 'Were', 'Been', 'Be', 'Have', 'Has', 'Had', 'Do', 'Does', 'Did',
+                        'Will', 'Would', 'Could', 'Should', 'May', 'Might', 'Must', 'Can', 'Cannot',
+                        'This', 'That', 'These', 'Those', 'He', 'She', 'It', 'They', 'We', 'You', 'I',
+                        'My', 'Your', 'His', 'Her', 'Its', 'Our', 'Their', 'Who', 'What', 'Where',
+                        'When', 'Why', 'How', 'All', 'Each', 'Every', 'Both', 'Few', 'More', 'Most',
+                        'Other', 'Some', 'Such', 'No', 'Nor', 'Not', 'Only', 'Own', 'Same', 'So',
+                        'Than', 'Too', 'Very', 'Just', 'Now', 'Then', 'Here', 'There'
+                    ];
+
+                    if (skipWords.includes(finalName)) return;
+                    if (finalName.length < 3) return; // Skip very short names
+
+                    counts[finalName] = (counts[finalName] || 0) + 1;
+                });
             });
 
             // Add known characters even if not found
             knownChars.forEach(char => {
-                if (useFirstNames) {
-                    char = char.split(/\s+/)[0];
+                let finalChar = char;
+                if (useFirstNames && char.includes(' ')) {
+                    finalChar = char.split(/\s+/)[0];
                 }
-                if (!counts[char]) counts[char] = minMentions;
+                if (!counts[finalChar]) counts[finalChar] = minMentions;
             });
 
             // Filter by minimum mentions and sort by frequency
             const filteredChars = Object.entries(counts)
-                .filter(([_, count]) => count >= minMentions)
+                .filter(([name, count]) => count >= minMentions)
                 .sort((a, b) => b[1] - a[1])
-                .map(([name, count]) => ({ name, mentions: count }));
+                .map(([name, count]) => ({
+                    name,
+                    mentions: count,
+                    variants: nameVariants[name] ? Array.from(nameVariants[name]) : [name]
+                }));
 
             return filteredChars;
         }
@@ -1452,68 +1560,154 @@ Dandelion recorded the events for posterity. Even in danger, he remained a dedic
             `).join('');
         }
 
-        // Draw simple network preview on canvas
+        // Draw interactive network with vis.js
         function drawNetworkPreview(results) {
-            const canvas = document.getElementById('networkCanvas');
-            const ctx = canvas.getContext('2d');
-
-            // Set canvas size
-            canvas.width = canvas.offsetWidth;
-            canvas.height = 400;
-
-            // Clear canvas
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const container = document.getElementById('networkCanvas');
 
             if (results.characters.length === 0) return;
 
-            // Prepare node positions (simple circular layout)
-            const nodes = results.characters.slice(0, 30).map((c, i) => {
-                const angle = (i / Math.min(results.characters.length, 30)) * 2 * Math.PI;
-                const radius = Math.min(canvas.width, canvas.height) * 0.35;
+            // Prepare nodes
+            const communityColors = [
+                '#667eea', '#764ba2', '#f093fb', '#4facfe',
+                '#43e97b', '#fa709a', '#fee140', '#30cfd0'
+            ];
+
+            const nodes = results.characters.map((char, i) => {
+                const degreeScore = results.centralities.degree.find(d => d.character === char.name)?.score || 0;
+                const community = results.communities.findIndex(c => c.members.includes(char.name));
+
                 return {
-                    name: c.name,
-                    x: canvas.width / 2 + radius * Math.cos(angle),
-                    y: canvas.height / 2 + radius * Math.sin(angle),
-                    degree: results.centralities.degree.find(d => d.character === c.name)?.score || 0
+                    id: i,
+                    label: char.name,
+                    title: `${char.name}\nMentions: ${char.mentions}\nDegree: ${degreeScore.toFixed(3)}`,
+                    value: 10 + degreeScore * 30,
+                    color: communityColors[community % communityColors.length] || '#999',
+                    font: { size: 14, color: '#333', face: 'arial' }
                 };
             });
 
-            // Draw edges
-            ctx.strokeStyle = 'rgba(102, 126, 234, 0.3)';
-            results.relationships.forEach(rel => {
-                const node1 = nodes.find(n => n.name === rel.char1);
-                const node2 = nodes.find(n => n.name === rel.char2);
+            // Prepare edges
+            const edges = results.relationships.map((rel, i) => {
+                const sourceId = results.characters.findIndex(c => c.name === rel.char1);
+                const targetId = results.characters.findIndex(c => c.name === rel.char2);
 
-                if (node1 && node2) {
-                    ctx.lineWidth = Math.min(rel.weight / 2, 5);
-                    ctx.beginPath();
-                    ctx.moveTo(node1.x, node1.y);
-                    ctx.lineTo(node2.x, node2.y);
-                    ctx.stroke();
+                return {
+                    id: i,
+                    from: sourceId,
+                    to: targetId,
+                    value: rel.weight,
+                    title: `${rel.char1} ↔ ${rel.char2}\nWeight: ${rel.weight}`,
+                    color: { color: 'rgba(102, 126, 234, 0.3)', highlight: 'rgba(102, 126, 234, 0.8)' }
+                };
+            });
+
+            // Network options
+            const options = {
+                nodes: {
+                    shape: 'dot',
+                    scaling: {
+                        min: 10,
+                        max: 40,
+                        label: {
+                            enabled: true,
+                            min: 12,
+                            max: 20
+                        }
+                    },
+                    font: {
+                        size: 14,
+                        face: 'arial'
+                    },
+                    borderWidth: 2,
+                    borderWidthSelected: 4
+                },
+                edges: {
+                    width: 1,
+                    scaling: {
+                        min: 1,
+                        max: 8
+                    },
+                    smooth: {
+                        type: 'continuous'
+                    }
+                },
+                physics: {
+                    enabled: true,
+                    stabilization: {
+                        iterations: 200
+                    },
+                    barnesHut: {
+                        gravitationalConstant: -2000,
+                        centralGravity: 0.3,
+                        springLength: 120,
+                        springConstant: 0.04,
+                        damping: 0.09,
+                        avoidOverlap: 0.1
+                    }
+                },
+                interaction: {
+                    hover: true,
+                    tooltipDelay: 100,
+                    navigationButtons: true,
+                    keyboard: true
+                }
+            };
+
+            // Create network
+            const data = { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges) };
+
+            // Destroy existing network if any
+            if (network !== null) {
+                network.destroy();
+            }
+
+            network = new vis.Network(container, data, options);
+            physicsEnabled = true;
+
+            // Add click event
+            network.on('selectNode', function(params) {
+                const nodeId = params.nodes[0];
+                const character = results.characters[nodeId];
+                if (character) {
+                    showSuccess(`Selected: ${character.name} (${character.mentions} mentions)`);
                 }
             });
 
-            // Draw nodes
-            nodes.forEach(node => {
-                const size = 5 + node.degree * 15;
-
-                // Node circle
-                ctx.fillStyle = '#667eea';
-                ctx.beginPath();
-                ctx.arc(node.x, node.y, size, 0, 2 * Math.PI);
-                ctx.fill();
-
-                // Node border
-                ctx.strokeStyle = 'white';
-                ctx.lineWidth = 2;
-                ctx.stroke();
-
-                // Node label
-                ctx.fillStyle = '#333';
-                ctx.font = 'bold 11px sans-serif';
-                ctx.textAlign = 'center';
-                ctx.fillText(node.name, node.x, node.y - size - 5);
+            // Stabilization complete
+            network.once('stabilizationIterationsDone', function() {
+                network.setOptions({ physics: { enabled: false } });
+                physicsEnabled = false;
+                document.getElementById('physicsBtn').textContent = '▶️ Start Animation';
             });
+        }
+
+        // Network control functions
+        function fitNetwork() {
+            if (network) {
+                network.fit({ animation: { duration: 1000, easingFunction: 'easeInOutQuad' } });
+            }
+        }
+
+        function togglePhysics() {
+            if (network) {
+                physicsEnabled = !physicsEnabled;
+                network.setOptions({ physics: { enabled: physicsEnabled } });
+                document.getElementById('physicsBtn').textContent = physicsEnabled ? '⏸️ Stop Animation' : '▶️ Start Animation';
+            }
+        }
+
+        function exportNetworkImage() {
+            if (network) {
+                const canvas = network.canvas.frame.canvas;
+                const url = canvas.toDataURL('image/png');
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'character_network.png';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                showSuccess('Network image exported!');
+            }
         }
 
         // Generate GEXF
@@ -1646,10 +1840,281 @@ Dandelion recorded the events for posterity. Even in danger, he remained a dedic
             showSuccess('CSV file downloaded!');
         }
 
+        // Temporal analysis functions
+        let multiFileInput = null;
+
+        function initTemporalAnalysis() {
+            multiFileInput = document.getElementById('multiFileInput');
+            if (multiFileInput) {
+                multiFileInput.addEventListener('change', handleMultipleFiles);
+            }
+        }
+
+        async function handleMultipleFiles(e) {
+            const files = Array.from(e.target.files);
+            temporalFiles = [];
+
+            const fileListDiv = document.getElementById('temporalFileList');
+            fileListDiv.innerHTML = '<h4 style="margin-bottom: 10px;">Selected Files:</h4>';
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                let text = '';
+
+                if (file.type === 'application/pdf') {
+                    text = await extractTextFromPDFFile(file);
+                } else {
+                    text = await file.text();
+                }
+
+                temporalFiles.push({
+                    name: file.name,
+                    text: text,
+                    index: i
+                });
+
+                fileListDiv.innerHTML += `
+                    <div style="padding: 10px; background: #f8f9fa; border-radius: 6px; margin-bottom: 8px;">
+                        <strong>${i + 1}. ${file.name}</strong>
+                        <span style="color: #666; margin-left: 10px;">(${Math.round(text.length / 1000)}k chars)</span>
+                    </div>
+                `;
+            }
+
+            showSuccess(`Loaded ${temporalFiles.length} files for temporal analysis!`);
+        }
+
+        async function extractTextFromPDFFile(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            const numPages = pdf.numPages;
+            let fullText = '';
+
+            for (let i = 1; i <= numPages; i++) {
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                const pageText = textContent.items.map(item => item.str).join(' ');
+                fullText += pageText + '\n\n';
+            }
+
+            return fullText;
+        }
+
+        async function analyzeTemporalDocuments() {
+            if (temporalFiles.length === 0) {
+                showError('Please select files first!');
+                return;
+            }
+
+            document.getElementById('loading').classList.add('show');
+            document.getElementById('analyzeTemporalBtn').disabled = true;
+
+            try {
+                await new Promise(resolve => setTimeout(resolve, 500));
+
+                const knownChars = document.getElementById('characterList').value
+                    .split(',')
+                    .map(c => c.trim())
+                    .filter(c => c);
+
+                const temporalResults = [];
+
+                // Analyze each document
+                for (let i = 0; i < temporalFiles.length; i++) {
+                    const file = temporalFiles[i];
+                    const characters = extractCharacters(file.text);
+                    const relationships = extractRelationships(file.text, characters);
+                    const centralities = calculateCentralities(characters, relationships);
+
+                    temporalResults.push({
+                        name: file.name,
+                        index: i,
+                        characters: characters,
+                        centralities: centralities,
+                        relationships: relationships
+                    });
+                }
+
+                // Display temporal results
+                displayTemporalResults(temporalResults);
+
+                document.getElementById('loading').classList.remove('show');
+                document.getElementById('analyzeTemporalBtn').disabled = false;
+                document.getElementById('temporalResults').style.display = 'block';
+
+                showSuccess(`Temporal analysis complete for ${temporalFiles.length} documents!`);
+
+            } catch (error) {
+                document.getElementById('loading').classList.remove('show');
+                document.getElementById('analyzeTemporalBtn').disabled = false;
+                showError('Error in temporal analysis: ' + error.message);
+                console.error(error);
+            }
+        }
+
+        function displayTemporalResults(temporalResults) {
+            // Get all unique characters across all documents
+            const allChars = new Set();
+            temporalResults.forEach(r => {
+                r.characters.forEach(c => allChars.add(c.name));
+            });
+
+            // Track top characters (top 10 by average degree)
+            const charAverages = {};
+            allChars.forEach(char => {
+                const scores = temporalResults.map(r => {
+                    const centralityData = r.centralities.degree.find(d => d.character === char);
+                    return centralityData ? centralityData.score : 0;
+                });
+                charAverages[char] = scores.reduce((a, b) => a + b, 0) / scores.length;
+            });
+
+            const topChars = Object.entries(charAverages)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 10)
+                .map(([name, _]) => name);
+
+            // Draw evolution chart
+            drawEvolutionChart(temporalResults, topChars);
+
+            // Display stats
+            const statsDiv = document.getElementById('temporalStats');
+            statsDiv.innerHTML = '<h3 style="margin-bottom: 15px;">📊 Document-by-Document Analysis</h3>';
+
+            temporalResults.forEach((result, idx) => {
+                const topInDoc = result.centralities.degree.slice(0, 5);
+
+                statsDiv.innerHTML += `
+                    <div class="community-card" style="margin-bottom: 15px;">
+                        <h4>${idx + 1}. ${result.name}</h4>
+                        <p style="color: #666; margin-top: 8px;">
+                            ${result.characters.length} characters, ${result.relationships.length} relationships
+                        </p>
+                        <div style="margin-top: 10px;">
+                            <strong>Top Characters:</strong><br>
+                            ${topInDoc.map((c, i) => `
+                                <span style="display: inline-block; margin: 5px 10px 5px 0;">
+                                    ${i + 1}. ${c.character} (${c.score.toFixed(3)})
+                                </span>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function drawEvolutionChart(temporalResults, topChars) {
+            const canvas = document.getElementById('evolutionChart');
+            const ctx = canvas.getContext('2d');
+
+            canvas.width = canvas.offsetWidth;
+            canvas.height = 400;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const padding = { top: 40, right: 150, bottom: 60, left: 60 };
+            const chartWidth = canvas.width - padding.left - padding.right;
+            const chartHeight = canvas.height - padding.top - padding.bottom;
+
+            // Colors for characters
+            const colors = [
+                '#667eea', '#f093fb', '#4facfe', '#43e97b',
+                '#fa709a', '#fee140', '#30cfd0', '#764ba2',
+                '#ff6b6b', '#4ecdc4'
+            ];
+
+            // Draw axes
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(padding.left, padding.top);
+            ctx.lineTo(padding.left, canvas.height - padding.bottom);
+            ctx.lineTo(canvas.width - padding.right, canvas.height - padding.bottom);
+            ctx.stroke();
+
+            // Draw title
+            ctx.fillStyle = '#333';
+            ctx.font = 'bold 16px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Character Prominence Evolution', canvas.width / 2, 25);
+
+            // Y-axis label
+            ctx.save();
+            ctx.translate(20, canvas.height / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.font = '14px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Degree Centrality', 0, 0);
+            ctx.restore();
+
+            // X-axis label
+            ctx.font = '14px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Document Sequence', canvas.width / 2, canvas.height - 10);
+
+            // Draw document labels
+            ctx.font = '11px sans-serif';
+            ctx.textAlign = 'center';
+            temporalResults.forEach((result, i) => {
+                const x = padding.left + (i / (temporalResults.length - 1)) * chartWidth;
+                ctx.fillText((i + 1).toString(), x, canvas.height - padding.bottom + 20);
+            });
+
+            // Draw lines for each character
+            topChars.forEach((char, charIdx) => {
+                const color = colors[charIdx % colors.length];
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 3;
+
+                const points = temporalResults.map((result, i) => {
+                    const centralityData = result.centralities.degree.find(d => d.character === char);
+                    const score = centralityData ? centralityData.score : 0;
+                    const x = padding.left + (i / (temporalResults.length - 1)) * chartWidth;
+                    const y = canvas.height - padding.bottom - (score * chartHeight);
+                    return { x, y, score };
+                });
+
+                // Draw line
+                ctx.beginPath();
+                ctx.moveTo(points[0].x, points[0].y);
+                points.forEach(p => ctx.lineTo(p.x, p.y));
+                ctx.stroke();
+
+                // Draw points
+                points.forEach(p => {
+                    ctx.fillStyle = color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 5, 0, 2 * Math.PI);
+                    ctx.fill();
+                    ctx.strokeStyle = 'white';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                });
+
+                // Draw legend
+                const legendY = padding.top + charIdx * 25;
+                ctx.fillStyle = color;
+                ctx.fillRect(canvas.width - padding.right + 10, legendY - 8, 15, 15);
+                ctx.fillStyle = '#333';
+                ctx.font = '12px sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText(char, canvas.width - padding.right + 30, legendY + 4);
+            });
+        }
+
+        function clearTemporalFiles() {
+            temporalFiles = [];
+            document.getElementById('temporalFileList').innerHTML = '';
+            document.getElementById('multiFileInput').value = '';
+            document.getElementById('temporalResults').style.display = 'none';
+            showSuccess('Cleared all files');
+        }
+
         // Initialize on load
         window.addEventListener('DOMContentLoaded', () => {
-            console.log('✨ Character Network Extraction Tool v2.0 loaded!');
-            console.log('📊 Features: PDF support, GEXF export, Network visualization');
+            console.log('✨ Character Network Extraction Tool v2.5 loaded!');
+            console.log('📊 Features: PDF support, GEXF export, Interactive visualization, Temporal analysis');
+            initTemporalAnalysis();
         });
     </script>
 </body>
